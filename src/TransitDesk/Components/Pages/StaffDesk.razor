@@ -1,0 +1,63 @@
+@page "/{Locale}/staff"
+@attribute [Authorize]
+@inherits DeskComponent
+@inject DeskStore Store
+
+<PageTitle>@L("staff") · @L("brand")</PageTitle>
+<header class="page-heading title-actions">
+    <div><h1>@L("staff")</h1><p>@L("case_queue_intro")</p></div>
+    <a class="button primary" href="@Link("/staff/register")"><Icon Name="plus" /> @L("register")</a>
+</header>
+@if (Saved == "1") { <p class="message success" role="status">@L("item_saved")</p> }
+<div class="desk-grid">
+    <section class="card desk-panel" aria-labelledby="queue-heading">
+        <div class="panel-head"><h2 id="queue-heading">@L("case_queue")</h2></div>
+        <nav class="quick-filters" aria-label="@L("current_state")">
+            <a href="@Link("/staff")" aria-current="@(State is null ? "page" : null)">@L("all_states")</a>
+            @foreach (var state in CaseRules.States) { <a href="@Link("/staff?state=" + state)" aria-current="@(State == state ? "page" : null)">@L(state)</a> }
+        </nav>
+        @if (reports.Length == 0) { <p class="empty">@L("empty_reports")</p> }
+        else
+        {
+            <ul class="rows">
+            @foreach (var report in reports)
+            {
+                <li>
+                    <span class="item-icon @report.Category"><Icon Name="@report.Category" /></span>
+                    <div><a class="record-link" href="@Link("/staff/reports/" + report.Id)">@Ref("report_ref", report.Id) · @L(report.Category)</a><small>@L(report.Station) · @Day(report.LostOn)</small></div>
+                    <span class="tag @report.State">@L(report.State)</span>
+                </li>
+            }
+            </ul>
+        }
+    </section>
+    <section class="card desk-panel" aria-labelledby="inventory-heading">
+        <div class="panel-head"><h2 id="inventory-heading">@L("inventory")</h2></div>
+        @if (inventory.Length == 0) { <p class="empty">@L("empty_inventory")</p> }
+        else
+        {
+            <ul class="rows">
+            @foreach (var item in inventory)
+            {
+                <li>
+                    <span class="item-icon @item.Category"><Icon Name="@item.Category" /></span>
+                    <div><strong>@Ref("item_ref", item.Id) · @L(item.Category)</strong><small>@L(item.Station) · @Day(item.FoundOn)</small></div>
+                    <span class="tag @(item.Claimed ? "approved" : "available")">@L(item.Claimed ? "returned" : "available")</span>
+                </li>
+            }
+            </ul>
+        }
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "state")] public string? State { get; set; }
+    [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
+    private StaffReport[] reports = [];
+    private InventoryItem[] inventory = [];
+    protected override async Task OnParametersSetAsync()
+    {
+        reports = await Store.ReportsAsync(State is not null && CaseRules.States.Contains(State) ? State : null);
+        inventory = await Store.InventoryAsync();
+    }
+}

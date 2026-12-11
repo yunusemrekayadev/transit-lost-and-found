@@ -1,0 +1,12 @@
+/.env
+/.env.*
+!/.env.example
+**/bin/
+**/obj/
+/node_modules/
+/test-results/
+/TestResults/
+/playwright-report/
+/coverage/
+/.nuget/
+/.keys/

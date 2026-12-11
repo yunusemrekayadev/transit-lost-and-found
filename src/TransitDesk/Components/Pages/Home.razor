@@ -1,0 +1,64 @@
+@page "/{Locale}"
+@inherits DeskComponent
+@inject DeskStore Store
+
+<PageTitle>@L("brand")</PageTitle>
+<section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+        <h1 id="hero-title">@L("heading")</h1>
+        <p>@L("intro")</p>
+        <div class="actions">
+            <a class="button primary" href="@Link("/report")">@L("report") <Icon Name="arrow" /></a>
+            <a class="button ghost" href="@(new Uri(Navigation.Uri).PathAndQuery + "#found")" data-enhance-nav="false">@L("look")</a>
+        </div>
+    </div>
+    <div class="hero-image"><img src="/images/station.webp" width="1600" height="533" alt="" fetchpriority="high" /></div>
+</section>
+
+<section class="results" id="found" aria-labelledby="found-title">
+    <header class="section-head">
+        <div><h2 id="found-title">@L("recent")</h2><p>@L("privacy")</p></div>
+    </header>
+    <form class="filters" method="get" action="@Link()">
+        <div class="field">
+            <label for="category">@L("category")</label>
+            <select name="category" id="category">
+                <option value="">@L("all_categories")</option>
+                @foreach (var key in CaseRules.Categories) { <option value="@key" selected="@(Category == key)">@L(key)</option> }
+            </select>
+        </div>
+        <div class="field">
+            <label for="station">@L("station")</label>
+            <select name="station" id="station">
+                <option value="">@L("all_stations")</option>
+                @foreach (var key in CaseRules.Stations) { <option value="@key" selected="@(Station == key)">@L(key)</option> }
+            </select>
+        </div>
+        <button type="submit" class="button secondary"><Icon Name="search" /> @L("filter")</button>
+        @if (Category is not null || Station is not null) { <a class="sub-link" href="@Link()">@L("clear")</a> }
+    </form>
+    @if (items.Length == 0) { <p class="empty">@L("empty")</p> }
+    else
+    {
+        <ul class="tile-grid">
+        @foreach (var item in items)
+        {
+            <li class="card item-card">
+                <div class="item-heading"><span class="item-icon @item.Category"><Icon Name="@item.Category" /></span><h3>@L(item.Category)</h3></div>
+                <p><Icon Name="pin" /> <span>@L(item.Station)</span></p>
+                <p><Icon Name="calendar" /> <time datetime="@item.FoundOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">@Day(item.FoundOn)</time></p>
+            </li>
+        }
+        </ul>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "category")] public string? Category { get; set; }
+    [SupplyParameterFromQuery(Name = "station")] public string? Station { get; set; }
+    private PublicItem[] items = [];
+
+    protected override async Task OnParametersSetAsync() =>
+        items = await Store.PublicItemsAsync(Category is not null && CaseRules.Categories.Contains(Category) ? Category : null,
+            Station is not null && CaseRules.Stations.Contains(Station) ? Station : null);
+}

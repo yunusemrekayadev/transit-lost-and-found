@@ -1,0 +1,89 @@
+@page "/{Locale}/report"
+@inherits DeskComponent
+@attribute [EnableRateLimiting("intake")]
+@inject DeskStore Store
+@inject IDataProtectionProvider Protection
+
+<PageTitle>@L("report_title") · @L("brand")</PageTitle>
+<header class="page-heading"><h1>@L("report_title")</h1><p>@L("report_intro")</p></header>
+@if (receipt is not null)
+{
+    <section class="card form-card" aria-labelledby="receipt-heading">
+        <div class="success-mark"><Icon Name="check" /></div>
+        <h2 id="receipt-heading">@L("receipt")</h2>
+        <p>@L("receipt_intro")</p>
+        <p class="receipt"><strong>@L("code")</strong><code data-testid="tracking-code">@receipt</code></p>
+        <a class="button primary" href="@Link("/track")">@L("track") <Icon Name="arrow" /></a>
+    </section>
+}
+else
+{
+    <EditForm Model="Form" FormName="lost-report" OnSubmit="SubmitAsync" class="card form-card field-grid" Enhance>
+        @if (problem is not null) { <p class="message error span-two" role="alert">@L(problem)</p> }
+        <InputText type="hidden" @bind-Value="Form.Token" />
+        <div class="field">
+            <label for="category">@L("category")</label>
+            <InputSelect id="category" @bind-Value="Form.Category" required>
+                <option value="">@L("choose")</option>
+                @foreach (var key in CaseRules.Categories) { <option value="@key">@L(key)</option> }
+            </InputSelect>
+        </div>
+        <div class="field">
+            <label for="station">@L("station")</label>
+            <InputSelect id="station" @bind-Value="Form.Station" required>
+                <option value="">@L("choose")</option>
+                @foreach (var key in CaseRules.Stations) { <option value="@key">@L(key)</option> }
+            </InputSelect>
+        </div>
+        <div class="field">
+            <label for="lost-date">@L("lost_on")</label>
+            <InputDate id="lost-date" @bind-Value="Form.Date" required />
+        </div>
+        <div class="field">
+            <label for="email">@L("email")</label>
+            <InputText id="email" type="email" @bind-Value="Form.Email" maxlength="254" autocomplete="email" required />
+        </div>
+        <div class="field span-two">
+            <label for="evidence">@L("evidence")</label>
+            <p class="help" id="evidence-help">@L("evidence_help")</p>
+            <InputTextArea id="evidence" @bind-Value="Form.Evidence" rows="5" minlength="8" maxlength="1200" aria-describedby="evidence-help" required />
+        </div>
+        <div class="span-two"><button class="button primary" type="submit">@L("submit") <Icon Name="arrow" /></button></div>
+    </EditForm>
+}
+
+@code {
+    [SupplyParameterFromForm(FormName = "lost-report")] private ReportForm Form { get; set; } = default!;
+    private ITimeLimitedDataProtector Tokens => Protection.CreateProtector("TransitDesk.intake-request.v1").ToTimeLimitedDataProtector();
+    private string? receipt;
+    private string? problem;
+
+    protected override void OnInitialized() => Form ??= new ReportForm
+    {
+        Token = Tokens.Protect(TrackingCode.Create(), TimeSpan.FromHours(2))
+    };
+
+    private async Task SubmitAsync()
+    {
+        try
+        {
+            var code = Tokens.Unprotect(Form.Token);
+            if (!TrackingCode.TryHash(code, out var hash)) throw new CaseInputException("invalid_receipt");
+            var date = CaseRules.RequireDate(Form.Date, CaseRules.Today);
+            await Store.SaveReportAsync(hash, new(Form.Category, Form.Station, date, Form.Email, Form.Evidence));
+            receipt = code;
+        }
+        catch (System.Security.Cryptography.CryptographicException) { problem = "invalid_receipt"; }
+        catch (CaseInputException error) { problem = error.Key; }
+    }
+
+    public sealed class ReportForm
+    {
+        public string Token { get; set; } = "";
+        public string Category { get; set; } = "";
+        public string Station { get; set; } = "";
+        public DateOnly? Date { get; set; }
+        public string Email { get; set; } = "";
+        public string Evidence { get; set; } = "";
+    }
+}

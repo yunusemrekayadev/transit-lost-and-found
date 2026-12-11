@@ -1,0 +1,70 @@
+x-web: &web
+  image: transit-desk:local
+  build: .
+  environment: &runtime
+    TRANSIT_SQL_SERVER: sql
+    TRANSIT_SQL_DATABASE: TransitDesk
+    TRANSIT_SQL_TRUST_CERTIFICATE: "true"
+    TRANSIT_SQL_USER: transit_web
+    TRANSIT_SQL_PASSWORD: ${SQL_WEB_PASSWORD:?Set SQL_WEB_PASSWORD in .env}
+    TRANSIT_KEYS_PATH: /keys
+    TRANSIT_DEMO: ${DEMO_MODE:-false}
+    TRANSIT_SECURE_COOKIES: ${COOKIE_SECURE:-false}
+  volumes:
+    - transit_keys:/keys
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQL_ADMIN_PASSWORD:?Set SQL_ADMIN_PASSWORD in .env}
+      MSSQL_MEMORY_LIMIT_MB: "1600"
+    volumes:
+      - transit_sql:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q 'SELECT 1' >/dev/null"]
+      interval: 4s
+      timeout: 6s
+      retries: 35
+      start_period: 15s
+  setup:
+    <<: *web
+    command: [--setup]
+    environment:
+      <<: *runtime
+      TRANSIT_SQL_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:?Set SQL_ADMIN_PASSWORD in .env}
+      TRANSIT_STAFF_EMAIL: ${STAFF_EMAIL:-staff@example.test}
+      TRANSIT_STAFF_PASSWORD: ${STAFF_PASSWORD:?Set STAFF_PASSWORD in .env}
+    depends_on:
+      sql: {condition: service_healthy}
+  app:
+    <<: *web
+    ports:
+      - "127.0.0.1:4197:8080"
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "dotnet", "TransitDesk.dll", "--healthcheck"]
+      interval: 6s
+      timeout: 5s
+      retries: 15
+  verify:
+    profiles: [verify]
+    image: transit-desk-verification:local
+    build:
+      context: .
+      target: verify
+    environment:
+      TRANSIT_TEST_SQL: sql
+      TRANSIT_TEST_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:?Set SQL_ADMIN_PASSWORD in .env}
+    command: [dotnet, test, tests/TransitDesk.Tests, --configuration, Release, --no-build, --settings, tests/coverage.runsettings, --collect, XPlat Code Coverage, --results-directory, /results]
+    volumes:
+      - ./TestResults:/results
+    depends_on:
+      sql: {condition: service_healthy}
+
+volumes:
+  transit_sql:
+  transit_keys:

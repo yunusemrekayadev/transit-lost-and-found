@@ -1,0 +1,43 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+<a class="skip" href="@(Current.PathAndQuery + "#main")" data-enhance-nav="false">@L("skip")</a>
+<header class="topbar">
+    <div class="wrap top-inner">
+        <a class="wordmark" href="@Link()"><img src="/images/mark.svg" alt="" width="38" height="38" /><strong>@L("brand")</strong></a>
+        <nav class="main-nav" aria-label="@L("nav")">
+            <a href="@Link()" aria-current="@(Path == Link() ? "page" : null)">@L("browse")</a>
+            <a href="@Link("/report")" aria-current="@(Path == Link("/report") ? "page" : null)">@L("report")</a>
+            <a href="@Link("/track")" aria-current="@(Path == Link("/track") ? "page" : null)">@L("track")</a>
+        </nav>
+        <div class="toolbar">
+            <nav class="language" aria-label="@L("languages")">
+                <a href="@Alternate("tr")" aria-label="TR (Türkçe)" aria-current="@(Language == "tr" ? "page" : null)" lang="tr" data-enhance-nav="false">TR</a>
+                <a href="@Alternate("en")" aria-label="EN (English)" aria-current="@(Language == "en" ? "page" : null)" lang="en" data-enhance-nav="false">EN</a>
+            </nav>
+            <AuthorizeView>
+                <Authorized>
+                    <a class="staff-entry" href="@Link("/staff")">@L("staff")</a>
+                    <form method="post" action="@Link("/session/sign-out")">
+                        <AntiforgeryToken />
+                        <button class="logout" type="submit" name="submit" value="yes" aria-label="@L("signout")" title="@L("signout")"><Icon Name="logout" /></button>
+                    </form>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="staff-entry" href="@Link("/staff/sign-in")"><Icon Name="lock" />@L("staff")</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</header>
+<main class="wrap main" id="main" tabindex="-1">@Body</main>
+<footer class="footer"><div class="wrap"><strong>@L("brand")</strong><a href="@Link("/track")">@L("track")</a></div></footer>
+
+@code {
+    private Uri Current => new(Navigation.Uri);
+    private string Path => Current.AbsolutePath.TrimEnd('/');
+    private string Language => Copy.FromPath(Path);
+    private string L(string key) => Copy.Text(Language, key);
+    private string Link(string page = "") => $"/{Language}{page}";
+    private string Alternate(string language) => $"/{language}{(Path.Length >= 3 ? Path[3..] : "")}{Current.Query}";
+}

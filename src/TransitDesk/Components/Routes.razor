@@ -1,0 +1,5 @@
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(TransitDesk.Components.Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(DeskLayout)" />
+    </Found>
+</Router>

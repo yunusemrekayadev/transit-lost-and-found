@@ -1,0 +1,12 @@
+.git
+.github
+.env*
+**/bin
+**/obj
+node_modules
+test-results
+playwright-report
+TestResults
+coverage
+docs
+.keys

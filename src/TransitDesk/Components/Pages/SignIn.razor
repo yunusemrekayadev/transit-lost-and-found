@@ -1,0 +1,26 @@
+@page "/{Locale}/staff/sign-in"
+@inherits DeskComponent
+@inject DeskOptions Options
+
+<PageTitle>@L("signin") · @L("brand")</PageTitle>
+<div class="signin-layout">
+    <div class="page-heading"><span class="item-icon bag"><Icon Name="lock" /></span><h1>@L("signin")</h1><p>@L("staff_intro")</p></div>
+    <section class="card form-card narrow" aria-label="@L("signin")">
+        @if (Invalid == "1") { <p class="message error" role="alert">@L("invalid_login")</p> }
+        <form class="field-grid" method="post" action="@Link("/session/sign-in")">
+            <AntiforgeryToken />
+            <div class="field span-two"><label for="email">@L("email")</label><input id="email" type="email" name="email" maxlength="254" autocomplete="username" required /></div>
+            <div class="field span-two"><label for="password">@L("password")</label><input id="password" type="password" name="password" maxlength="128" autocomplete="current-password" required /></div>
+            <div class="span-two"><button type="submit" class="button primary">@L("signin") <Icon Name="arrow" /></button></div>
+        </form>
+        @if (Options.Demo)
+        {
+            <form class="demo-form" method="post" action="@Link("/session/sign-in")">
+                <AntiforgeryToken />
+                <button class="button secondary" name="demo" value="yes">@L("demo")</button>
+            </form>
+        }
+    </section>
+</div>
+
+@code { [SupplyParameterFromQuery(Name = "invalid")] public string? Invalid { get; set; } }

@@ -1,0 +1,59 @@
+@page "/{Locale}/staff/register"
+@attribute [Authorize]
+@inherits DeskComponent
+@inject DeskStore Store
+
+<PageTitle>@L("register") · @L("brand")</PageTitle>
+<a class="back" href="@Link("/staff")"><Icon Name="back" /> @L("back_staff")</a>
+<header class="page-heading"><h1>@L("register")</h1><p>@L("log_intro")</p></header>
+<EditForm Model="Form" FormName="found-item" OnSubmit="SubmitAsync" class="card form-card field-grid" Enhance>
+    @if (problem is not null) { <p class="message error span-two" role="alert">@L(problem)</p> }
+    <div class="field">
+        <label for="category">@L("category")</label>
+        <InputSelect id="category" @bind-Value="Form.Category" required>
+            <option value="">@L("choose")</option>
+            @foreach (var key in CaseRules.Categories) { <option value="@key">@L(key)</option> }
+        </InputSelect>
+    </div>
+    <div class="field">
+        <label for="station">@L("station")</label>
+        <InputSelect id="station" @bind-Value="Form.Station" required>
+            <option value="">@L("choose")</option>
+            @foreach (var key in CaseRules.Stations) { <option value="@key">@L(key)</option> }
+        </InputSelect>
+    </div>
+    <div class="field span-two">
+        <label for="found-date">@L("dates")</label>
+        <InputDate id="found-date" @bind-Value="Form.Date" required />
+    </div>
+    <div class="field span-two">
+        <label for="evidence">@L("evidence")</label>
+        <InputTextArea id="evidence" @bind-Value="Form.Evidence" rows="5" minlength="8" maxlength="1200" required />
+    </div>
+    <div class="span-two"><button class="button primary" type="submit">@L("save_item") <Icon Name="arrow" /></button></div>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm(FormName = "found-item")] private FoundForm Form { get; set; } = default!;
+    private string? problem;
+    protected override void OnInitialized() => Form ??= new FoundForm { Date = CaseRules.Today };
+
+    private async Task SubmitAsync()
+    {
+        try
+        {
+            var date = CaseRules.RequireDate(Form.Date, CaseRules.Today);
+            await Store.SaveItemAsync(new(Form.Category, Form.Station, date, Form.Evidence));
+            Navigation.NavigateTo(Link("/staff?saved=1"));
+        }
+        catch (CaseInputException error) { problem = error.Key; }
+    }
+
+    public sealed class FoundForm
+    {
+        public string Category { get; set; } = "";
+        public string Station { get; set; } = "";
+        public DateOnly? Date { get; set; }
+        public string Evidence { get; set; } = "";
+    }
+}

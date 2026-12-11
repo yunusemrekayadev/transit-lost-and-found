@@ -1,0 +1,41 @@
+@page "/{Locale}/track"
+@inherits DeskComponent
+@attribute [EnableRateLimiting("intake")]
+@inject DeskStore Store
+
+<PageTitle>@L("track") · @L("brand")</PageTitle>
+<header class="page-heading"><h1>@L("track")</h1><p>@L("track_intro")</p></header>
+<EditForm Model="Form" FormName="track-report" OnSubmit="SearchAsync" class="card form-card narrow field-grid" Enhance>
+    <div class="field span-two">
+        <label for="tracking-code">@L("code")</label>
+        <InputText id="tracking-code" @bind-Value="Form.Code" spellcheck="false" autocomplete="off" maxlength="40" required />
+    </div>
+    <div class="span-two"><button class="button primary" type="submit"><Icon Name="search" /> @L("check")</button></div>
+</EditForm>
+@if (searched)
+{
+    <section class="card form-card narrow track-result" aria-labelledby="status-heading">
+        <h2 id="status-heading">@L("current_state")</h2>
+        @if (tracked is null) { <p class="message error" role="status">@L("not_found")</p> }
+        else
+        {
+            <p><span class="tag @tracked.State">@L(tracked.State)</span> <strong>@L(tracked.Category)</strong></p>
+            @if (tracked.State == "approved") { <p>@L("approved_help")</p> }
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromForm(FormName = "track-report")] private TrackingForm Form { get; set; } = default!;
+    private TrackedReport? tracked;
+    private bool searched;
+    protected override void OnInitialized() => Form ??= new TrackingForm();
+
+    private async Task SearchAsync()
+    {
+        tracked = TrackingCode.TryHash(Form.Code, out var hash) ? await Store.TrackAsync(hash) : null;
+        searched = true;
+    }
+
+    public sealed class TrackingForm { public string Code { get; set; } = ""; }
+}

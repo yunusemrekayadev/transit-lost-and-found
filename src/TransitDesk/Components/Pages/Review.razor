@@ -1,0 +1,142 @@
+@page "/{Locale}/staff/reports/{Id:int}"
+@attribute [Authorize]
+@inherits DeskComponent
+@inject DeskStore Store
+
+<PageTitle>@Ref("report_ref", Id) · @L("brand")</PageTitle>
+<a class="back" href="@Link("/staff")"><Icon Name="back" /> @L("back_staff")</a>
+@if (report is null)
+{
+    <header class="page-heading"><h1>@L("missing_page")</h1></header>
+}
+else
+{
+    <header class="page-heading title-actions">
+        <div><h1>@Ref("report_ref", Id) · @L(report.Summary.Category)</h1><p>@L(report.Summary.Station) · @Day(report.Summary.LostOn)</p></div>
+        <span class="tag @report.Summary.State">@L(report.Summary.State)</span>
+    </header>
+    @if (problem is not null) { <p class="message error" role="alert">@L(problem)</p> }
+    @if (saved) { <p class="message success" role="status">@L("decision_saved")</p> }
+    <div class="review-grid">
+        <div class="stack">
+            <section class="card desk-panel" aria-labelledby="private-heading">
+                <h2 id="private-heading">@L("private_report")</h2>
+                <dl class="private-details">
+                    <div><dt>@L("contact")</dt><dd>@report.Email</dd></div>
+                    <div><dt>@L("evidence")</dt><dd>@report.Evidence</dd></div>
+                </dl>
+            </section>
+            @if (report.Summary.State == "open")
+            {
+                <section class="card desk-panel" aria-labelledby="matches-heading">
+                    <h2 id="matches-heading">@L("candidate")</h2><p class="help">@L("candidate_intro")</p>
+                    @if (matches.Length == 0) { <p class="empty">@L("empty_matches")</p> }
+                    else
+                    {
+                        <ul class="matches">
+                        @foreach (var item in matches)
+                        {
+                            <li><strong>@Ref("item_ref", item.Id) · @Day(item.FoundOn)</strong><p>@item.Evidence</p></li>
+                        }
+                        </ul>
+                    }
+                </section>
+            }
+            <section class="card desk-panel" aria-labelledby="history-heading">
+                <h2 id="history-heading">@L("history")</h2>
+                @if (history.Length == 0) { <p class="empty">@L("empty_history")</p> }
+                else
+                {
+                    <ul class="matches">
+                    @foreach (var entry in history)
+                    {
+                        <li>
+                            <strong>@L(entry.Decision) @if (entry.ItemId is int itemId) { <span>· @Ref("item_ref", itemId)</span> }</strong>
+                            <small>@entry.StaffEmail · @Day(CaseRules.IstanbulDay(entry.RecordedAt))</small>
+                            <p>@entry.Note</p>
+                        </li>
+                    }
+                    </ul>
+                }
+            </section>
+        </div>
+        @if (report.Summary.State == "open")
+        {
+            <section class="card desk-panel" aria-labelledby="decision-heading">
+                <h2 id="decision-heading">@L("decision")</h2>
+                <EditForm Model="Form" FormName="decision" OnSubmit="SubmitAsync" class="field-grid decision-form" Enhance>
+                    @if (matches.Length > 0)
+                    {
+                        <div class="field span-two">
+                            <label for="found-id">@L("candidate_label")</label>
+                            <InputSelect id="found-id" @bind-Value="Form.ItemId">
+                                <option value="">@L("choose")</option>
+                                @foreach (var item in matches) { <option value="@item.Id">@Ref("item_ref", item.Id) · @Day(item.FoundOn)</option> }
+                            </InputSelect>
+                        </div>
+                    }
+                    <div class="field span-two">
+                        <label for="note">@L("note")</label>
+                        <InputTextArea id="note" @bind-Value="Form.Note" minlength="8" maxlength="1200" rows="4" required />
+                    </div>
+                    <div class="actions span-two">
+                        @if (matches.Length > 0) { <button class="button primary" type="submit" name="decision" value="approve">@L("approve")</button> }
+                        <button class="button secondary" type="submit" name="decision" value="close">@L("close")</button>
+                    </div>
+                </EditForm>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "decision")] private DecisionForm Form { get; set; } = default!;
+    [SupplyParameterFromForm(Name = "decision", FormName = "decision")] private string? SubmittedDecision { get; set; }
+    private ReportDetails? report;
+    private StaffItem[] matches = [];
+    private ClaimDecision[] history = [];
+    private string? problem;
+    private bool saved;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Form ??= new DecisionForm();
+        report = await Store.ReportAsync(Id);
+        if (report is null) { Navigation.NotFound(); return; }
+        matches = report.Summary.State == "open" ? await Store.MatchesAsync(Id) : [];
+        history = await Store.HistoryAsync(Id);
+    }
+
+    private async Task SubmitAsync()
+    {
+        var user = (await Authentication).User;
+        if (!int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var staffId)) return;
+        try
+        {
+            int? itemId = SubmittedDecision switch
+            {
+                "approve" when Form.ItemId is > 0 => Form.ItemId,
+                "close" => null,
+                _ => throw new CaseInputException("conflict_item")
+            };
+            var outcome = await Store.DecideAsync(Id, itemId, staffId, Form.Note);
+            saved = outcome == DecisionOutcome.Recorded;
+            problem = outcome switch
+            {
+                DecisionOutcome.ReportUnavailable => "conflict_report",
+                DecisionOutcome.ItemUnavailable => "conflict_item",
+                _ => null
+            };
+            await OnParametersSetAsync();
+        }
+        catch (CaseInputException error) { problem = error.Key; }
+    }
+
+    public sealed class DecisionForm
+    {
+        public int? ItemId { get; set; }
+        public string Note { get; set; } = "";
+    }
+}
